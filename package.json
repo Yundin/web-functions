@@ -1,0 +1,30 @@
+{
+  "name": "web-functions",
+  "version": "1.0.0",
+  "description": "Web data function server (weather, news, currency rates, Wikipedia, web search) for the v3rt3p processor",
+  "main": "src/index.ts",
+  "type": "module",
+  "license": "MIT",
+  "author": "Yundin",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yundin/web-functions.git"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "rss-parser": "^3.13.0",
+    "tslog": "^4.10.2",
+    "yaml": "^2.8.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^25.8.0",
+    "tsx": "^4.22.0",
+    "typescript": "^5.8.3"
+  }
+}
