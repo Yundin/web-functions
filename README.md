@@ -1,123 +1,111 @@
 # web-functions
 
-Web data **function server** for the [v3rt3p processor](https://github.com/v3rt3p/processor):
-gives the LLM access to live internet data — weather, news (RSS), currency rates (CBR RF),
-Wikipedia summaries, and web search (Brave Search API or the OpenRouter server tool).
+Function-сервер с живыми данными из интернета для [процессора v3rt3p](https://github.com/v3rt3p/processor):
+погода, новости, курсы валют ЦБ РФ, Википедия и веб-поиск. Говорит по тому же HTTP-контракту,
+что и `function-state-server` / `home-functions` (`GET/PUT/POST /functions`), поэтому подключается
+к процессору одним URL.
 
-Provider-agnostic by design: everything except `web_search` works **without any API key**
-with any OpenAI-compatible LLM provider. The service speaks the same HTTP contract as
-`home-functions` / `function-state-server` (`GET/PUT/POST /functions`), so it can be added
-to the processor alongside them via `PROCESSOR_FUNCTION_SERVER_URLS`.
+Всё, кроме веб-поиска, работает **без единого ключа** и с любой OpenAI-совместимой LLM.
 
-## Functions
+## Функции
 
-| Function | Source | API key | Notes |
+| Функция | Аргументы | Источник | Ключ |
 |---|---|---|---|
-| `get_weather(city?, days?)` | [open-meteo](https://open-meteo.com) (geocoding + forecast) | — | WMO codes translated to Russian; wind in m/s; `days` 1..7 |
-| `get_news(source?)` | RSS feeds from `config.yaml` | — | interleaved mix by default, per-source by voice name |
-| `get_currency_rates(codes?)` | [cbr-xml-daily.ru](https://cbr-xml-daily.ru) JSON, fallback to the official [cbr.ru](https://www.cbr.ru/scripts/XML_daily.asp) XML | — | fallback answers without the "yesterday" comparison |
-| `get_wikipedia(query)` | ru.wikipedia.org (action API + REST summary) | — | ~2–4 sentence extract |
-| `web_search(query)` | Brave Search API **or** OpenRouter server tool | yes | published in the catalog **only** if the engine is configured |
+| `get_weather(city?, days?)` | город («Тбилиси»), прогноз на 1–7 дней | open-meteo | не нужен |
+| `get_news(source?)` | имя источника из `config.yaml` | RSS-ленты | не нужен |
+| `get_currency_rates(codes?)` | коды ЦБ РФ (`USD`, `EUR`, `GBP`, `CNY`, …) | ЦБ РФ (JSON-зеркало + фолбэк на официальный XML) | не нужен |
+| `get_wikipedia(query)` | о чём рассказать | ru.wikipedia.org | не нужен |
+| `web_search(query)` | поисковый запрос | Brave Search API или OpenRouter server tool | нужен |
 
-All functions have `hasResponse: true`: the processor runs its tool loop (a second LLM
-pass), and the assistant says «Ищу в интернете...» before the answer.
+Все функции возвращают ответ модели (`hasResponse: true`) — процессор делает тул-луп,
+и ассистент сначала говорит «Ищу в интернете…».
 
-Errors never break the dialog: `POST /functions` always answers `200 {"response": "..."}` —
-with a human-readable Russian error text when a data source is down.
+Ответы функций — короткий русский текст для голосового синтеза. Ошибки источника не
+роняют диалог: `POST /functions` всегда отвечает `200` с человекочитаемым текстом
+(«Не смогла найти такой город…»); не-200 бывает только на некорректных запросах.
 
-## Configuration
+## Переменные окружения
 
-Environment (see `docker-compose.yml` of the stack):
+| Переменная | Обязательна | По умолчанию | Описание и пример |
+|---|---|---|---|
+| `WEATHER_DEFAULT_CITY` | **да** | — | город погоды по умолчанию, если пользователь его не назвал. Без переменной сервис падает на старте. Пример: `WEATHER_DEFAULT_CITY=Москва` |
+| `PORT` | нет | `8080` | порт HTTP-сервера |
+| `CONFIG_PATH` | нет | `config.yaml` | путь к файлу конфига с RSS-лентами |
+| `WEB_SEARCH_ENGINE` | нет | — | движок веб-поиска: `brave` или `openrouter`. Не задана — функция `web_search` не публикуется в каталоге |
+| `BRAVE_API_KEY` | для `brave` | — | подписка Brave Search API (free-тир: 2000 запросов/мес). Пример: `BRAVE_API_KEY=BSA…` |
+| `OPENAI_BASE_URL` | для `openrouter` | — | базовый URL OpenAI-совместимого API, у которого есть server tool `openrouter:web_search`. Пример: `OPENAI_BASE_URL=https://openrouter.ai/api/v1` |
+| `OPENAI_API_KEY` | для `openrouter` | — | ключ этого API. Пример: `OPENAI_API_KEY=sk-or-…` |
+| `WEB_SEARCH_MODEL` | нет | `OPENAI_MODEL` | модель синтеза ответа движка `openrouter` (должна уметь tool calling). Пример: `WEB_SEARCH_MODEL=deepseek/deepseek-v4.1-flash-1017` |
+| `LOG_LEVEL` | нет | `info` | уровень логов: `silly`, `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
 
-- `PORT` (default `8080`)
-- `CONFIG_PATH` (default `config.yaml`)
-- `WEATHER_DEFAULT_CITY` — **required**; the container crashes at startup with a clear
-  message if it is empty (a voice assistant cannot answer «какая погода?» without a city)
-- `WEB_SEARCH_ENGINE` — `brave` or `openrouter`; unset → `web_search` is not published
-- `BRAVE_API_KEY` — Brave Search API subscription token (free tier: 2000 req/month)
-- `OPENAI_BASE_URL` / `OPENAI_API_KEY` — for the `openrouter` engine (any OpenAI-compatible
-  endpoint with the `openrouter:web_search` server tool)
-- `WEB_SEARCH_MODEL` — synthesis model for the `openrouter` engine (default: the stack's
-  `OPENAI_MODEL`); must support tool calling
-- `LOG_LEVEL` — tslog level (default `info`)
+Ответы кэшируются в памяти: погода 30 мин, новости 10 мин, курсы 1 ч, Википедия 24 ч,
+`web_search` — без кэша.
 
-`config.yaml`:
+## Конфиг
+
+`config.yaml` — список RSS-лент для `get_news` (скопируйте из `config.example.yaml`):
 
 ```yaml
 feeds:
-  - name: новости          # how the source is called by voice
+  - name: новости                    # как источник зовётся голосом / моделью
     url: https://lenta.ru/rss/news
+    aliases: [лента]                 # необязательные альтернативные имена
+  - name: новости РИА
+    url: https://ria.ru/export/rss2/archive/index.xml
+
 news:
-  limit: 5                 # headlines per call (5–7 recommended)
+  limit: 5                           # сколько заголовков возвращать (рекомендуется 5–7)
 ```
 
-## Search budget note (OpenRouter engine)
-
-The search budget is passed **only** via `parameters.max_uses` — the top-level
-`max_tool_calls` field is silently ignored by OpenRouter (observed: 4 searches / 11 s
-instead of 2 / 3–5 s). The engine also instructs the model to answer «одним абзацем
-русского текста, без ссылок и маркдауна» so the text survives text-to-speech cleanly.
-
-## Running
+## Запуск
 
 ```bash
 cp config.example.yaml config.yaml
-WEATHER_DEFAULT_CITY=Москва npm ci
-npm start
+npm ci
+WEATHER_DEFAULT_CITY=Москва npm start
 ```
 
-Docker (see the stack `docker-compose.yml`):
+Docker:
 
-```yaml
-web-functions:
-  build: ./web-functions
-  restart: unless-stopped
-  profiles: ["web"]
-  environment:
-    PORT: "8080"
-    CONFIG_PATH: /app/config.yaml
-    WEATHER_DEFAULT_CITY: ${WEATHER_DEFAULT_CITY:-}
-    WEB_SEARCH_ENGINE: ${WEB_SEARCH_ENGINE:-}
-    BRAVE_API_KEY: ${BRAVE_API_KEY:-}
-    OPENAI_BASE_URL: ${LLM_BASE_URL:-}
-    OPENAI_API_KEY: ${LLM_API_KEY:-}
-    WEB_SEARCH_MODEL: ${LLM_MODEL:-}
-  volumes:
-    - ./web-functions/config.yaml:/app/config.yaml:ro
-  expose: ["8080"]
+```bash
+docker build -t web-functions .
+docker run --rm -p 8080:8080 \
+  -e WEATHER_DEFAULT_CITY=Москва \
+  -v "$(pwd)/config.yaml:/app/config.yaml:ro" \
+  web-functions
 ```
 
-## API
+## Проверка
 
-Same contract as `function-state-server` / `home-functions`:
+```bash
+curl -s http://127.0.0.1:8080/health
+# {"status":"ok"}
 
-- `GET /functions` (and `PUT /functions`) — the function catalog
-  `{ name: { arguments, description, hasResponse } }`
-- `POST /functions` — call a function (`{name, arguments, ...}`) → `{ "response": "..." }`;
-  `200` with an error text on data-source failures, non-200 only for malformed requests
-- `GET /health` — `{ "status": "ok" }`
+curl -s http://127.0.0.1:8080/functions | jq 'keys'
+# ["get_currency_rates","get_news","get_weather","get_wikipedia"]  (+ "web_search", если настроен движок)
 
-Processor wiring (`.env` of the stack):
+curl -s -X POST http://127.0.0.1:8080/functions \
+  -H 'content-type: application/json' \
+  -d '{"name":"get_weather","arguments":{"city":"Тбилиси","days":2},"metadata":{},"sessionId":"t"}' | jq -r .response
+```
+
+## Подключение к процессору
+
+Добавьте URL в переменную `PROCESSOR_FUNCTION_SERVER_URLS` процессора — путь `/functions`
+обязателен, серверы перечисляются через запятую:
 
 ```dotenv
 PROCESSOR_FUNCTION_SERVER_URLS=http://web-functions:8080/functions
 ```
 
-Note the `/functions` path: the processor fetches exactly the configured URL.
-
-## Caching
-
-In-memory TTL cache: weather 30 min, news 10 min, currency 1 h, Wikipedia 24 h,
-geocoding of the default city — forever, `web_search` — not cached.
-
-## Development
+## Разработка
 
 ```bash
 npm ci
-npx tsc --noEmit   # typecheck
-npm test           # node:test unit tests (all external HTTP mocked)
+npx tsc --noEmit   # проверка типов
+npm test           # unit-тесты (внешние HTTP замоканы)
 ```
 
-## License
+## Лицензия
 
 MIT
