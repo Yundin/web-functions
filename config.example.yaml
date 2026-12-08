@@ -1,15 +1,33 @@
 # RSS news feeds for get_news. `name` is how the source is called by voice
-# («Маруся, новости РИА»); `aliases` — extra voice names. Add your own as new
-# lines — no code changes needed.
-feeds:
-  - name: новости
-    url: https://lenta.ru/rss/news          # Лента.ру, главная лента
-  - name: новости РИА
-    url: https://ria.ru/export/rss2/archive/index.xml
-    aliases: [риа]
-  - name: деловые новости
-    url: https://www.kommersant.ru/RSS/news.xml
-    aliases: [коммерсантъ, бизнес-новости]
+# («Маруся, новости РИА»); `aliases` — extra voice names.
+#
+# EMPTY BY DEFAULT: with no feeds here the get_news function is not published
+# to the LLM catalog at all (the rest of web-functions works without feeds).
+# Add your own feeds as new lines — no code changes needed, then restart the
+# container (or re-up it) to pick up the file.
+#
+# Verified 08.12.2026 (from a RU network, status/items/latency via web-functions
+# fetch layer):
+#
+# feeds:
+#   - name: новости
+#     url: https://lenta.ru/rss/news                    # 200 items, 0.28s
+#   - name: новости РИА
+#     url: https://ria.ru/export/rss2/archive/index.xml # 94 items, 0.12s
+#     aliases: [риа]
+#   - name: новости ТАСС
+#     url: https://tass.ru/rss/v2.xml                   # 100 items, 0.40s
+#   - name: деловые новости
+#     url: https://www.vedomosti.ru/rss/news            # 200 items, 0.61s
+#     aliases: [ведомости, бизнес-новости]
+#   - name: деловые новости
+#     url: https://www.kommersant.ru/rss/news.xml       # 375 items, 0.26s (WAF-sensitive, works via our fetch layer)
+#   - name: новости BBC
+#     url: https://feeds.bbci.co.uk/russian/rss.xml     # 39 items, 0.97s
+#   - name: технологии
+#     url: https://habr.com/ru/rss/news/?fl=ru          # 40 items, 0.82s
+#   - name: наука
+#     url: https://nplus1.ru/rss                        # 10 items, 0.52s
 
 news:
   # how many headlines to return per call (5–7 recommended, token budget)

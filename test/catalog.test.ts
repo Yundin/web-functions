@@ -46,6 +46,18 @@ describe('dynamic catalog (D2/D3): web_search only when the engine is configured
       ['get_currency_rates', 'get_news', 'get_weather', 'get_wikipedia']
     )
   })
+  it('empty feeds => no get_news (feeds are optional since 08.12.2026)', () => {
+    const emptyFeedsConfig: Config = {
+      env: parseEnvironment({ WEATHER_DEFAULT_CITY: 'Ереван' }),
+      file: { feeds: [], news: { limit: 5 } }
+    }
+    const registry = buildRegistry(emptyFeedsConfig)
+    ok(!('get_news' in registry.catalog))
+    deepStrictEqual(
+      Object.keys(registry.catalog).sort(),
+      ['get_currency_rates', 'get_weather', 'get_wikipedia']
+    )
+  })
   it('engine chosen but no key => no web_search', () => {
     ok(resolveSearchEngine(makeConfig({ WEB_SEARCH_ENGINE: 'brave' })) === undefined)
     ok(resolveSearchEngine(makeConfig({ WEB_SEARCH_ENGINE: 'openrouter', OPENAI_API_KEY: 'k' })) === undefined)

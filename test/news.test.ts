@@ -1,7 +1,7 @@
 import { deepStrictEqual, ok } from 'node:assert'
 import { describe, it } from 'node:test'
 
-import { formatRelativeDate, mixItems, pickFeed, type FeedItem } from '../src/functions/news.ts'
+import { formatRelativeDate, getNews, mixItems, newsFetcher, pickFeed, type FeedItem } from '../src/functions/news.ts'
 import type { ConfigFile } from '../src/config.ts'
 
 const feeds = [
@@ -9,6 +9,39 @@ const feeds = [
   { name: 'новости РИА', url: 'https://example.com/ria', aliases: ['риа'] },
   { name: 'деловые новости', url: 'https://example.com/kommersant', aliases: ['коммерсантъ', 'коммерсант'] }
 ] satisfies ConfigFile['feeds']
+
+const RSS_FIXTURE = `<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>Заголовок раз</title><pubDate>Mon, 01 Dec 2026 10:00:00 +0300</pubDate></item>
+<item><title>Заголовок два</title><pubDate>Mon, 01 Dec 2026 11:30:00 +0300</pubDate></item>
+</channel></rss>`
+
+describe('news fetcher: XML via our fetch layer (no parser-internal HTTP)', () => {
+  it('fetches with UA + accept and parses items', async () => {
+    let requested: { url?: string; headers?: Record<string, string> } = {}
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: unknown, init?: { headers?: Record<string, string> }) => {
+      requested = { url: String(input), headers: init?.headers }
+      return new Response(RSS_FIXTURE, { status: 200 })
+    }) as typeof fetch
+    try {
+      const items = await newsFetcher.fetchFeed('https://example.com/rss')
+      deepStrictEqual(items.map(item => item.title), ['Заголовок раз', 'Заголовок два'])
+      ok(items[0]?.publishedAt instanceof Date)
+      ok(requested.url === 'https://example.com/rss')
+      ok((requested.headers?.['user-agent'] ?? '').startsWith('web-functions/'))
+      ok((requested.headers?.accept ?? '').includes('application/rss+xml'))
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+})
+
+describe('getNews with empty feeds (default since 08.12.2026)', () => {
+  it('answers a human-readable hint instead of failing', async () => {
+    const answer = await getNews({ fetcher: newsFetcher, feeds: [], limit: 5 }, {})
+    ok(answer.includes('Новостные источники не настроены'))
+  })
+})
 
 function feedWithAliases (aliases: string[]): ConfigFile['feeds'] {
   return [{ name: 'вести ёж', url: 'https://example.com/x', aliases }]

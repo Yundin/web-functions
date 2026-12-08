@@ -2,7 +2,7 @@ import Parser from 'rss-parser'
 import { z } from 'zod'
 
 import type { ConfigFile } from '../config.ts'
-import { normalizeSourceName } from '../util.ts'
+import { fetchText, type FetchLike, normalizeSourceName } from '../util.ts'
 
 const TIMEOUT_MS = 8000
 
@@ -20,10 +20,25 @@ export interface NewsFetcher {
 }
 
 class RssNewsFetcher implements NewsFetcher {
-  private readonly parser = new Parser({ timeout: TIMEOUT_MS })
+  private readonly parser = new Parser()
 
+  /**
+   * fetch берётся лениво (при вызове) — чтобы подмена globalThis.fetch в тестах
+   * и в будущем (инжект прокси) работала без пересоздания синглтона.
+   */
+  constructor (private readonly getFetch: () => FetchLike) {}
+
+  /**
+   * XML качается нашим fetch-слоем (UA + таймаут), rss-parser только парсит
+   * строку: у его встроенной HTTP-логики другой набор заголовков — некоторые
+   * WAF (наблюдалось на Коммерсанте 08.12.2026) отвечают 406.
+   */
   async fetchFeed (url: string): Promise<FeedItem[]> {
-    const feed = await this.parser.parseURL(url)
+    const xml = await fetchText(this.getFetch(), url, {
+      timeoutMs: TIMEOUT_MS,
+      headers: { accept: 'application/rss+xml, application/xml, text/xml, */*' }
+    })
+    const feed = await this.parser.parseString(xml)
     return (feed.items ?? []).map(item => ({
       title: (item.title ?? '').trim(),
       publishedAt: item.isoDate !== undefined ? new Date(item.isoDate) : undefined
@@ -31,7 +46,7 @@ class RssNewsFetcher implements NewsFetcher {
   }
 }
 
-export const newsFetcher: NewsFetcher = new RssNewsFetcher()
+export const newsFetcher: NewsFetcher = new RssNewsFetcher(() => globalThis.fetch)
 
 /** All voice names of a feed: its name plus aliases. */
 function feedNames (feed: ConfigFile['feeds'][number]): string[] {
@@ -86,6 +101,9 @@ export interface NewsDeps {
 }
 
 export async function getNews (deps: NewsDeps, rawArguments: unknown): Promise<string> {
+  if (deps.feeds.length === 0) {
+    return 'Новостные источники не настроены, добавьте ленты в config.yaml.'
+  }
   const { source } = argumentsType.parse(rawArguments ?? {})
 
   let selected: ConfigFile['feeds']

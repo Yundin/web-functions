@@ -78,22 +78,6 @@ export function buildFunctions (config: Config): FunctionDefinition[] {
       cacheTtlMs: 30 * 60 * 1000
     },
     {
-      name: 'get_news',
-      description: 'Свежие новости из RSS-лент. «что в новостях» → без аргументов; «новости РИА» → source="новости РИА".',
-      arguments: {
-        type: 'object',
-        properties: {
-          source: { type: 'string', description: `Источник: ${config.file.feeds.map(feed => `«${feed.name}»`).join(', ')}. Без аргумента — микс всех лент.` }
-        },
-        required: []
-      },
-      handler: (context, args) => getNews(
-        { fetcher: newsFetcher, feeds: context.config.file.feeds, limit: context.config.file.news.limit },
-        args
-      ),
-      cacheTtlMs: 10 * 60 * 1000
-    },
-    {
       name: 'get_currency_rates',
       description: 'Курсы валют ЦБ РФ. «сколько стоит доллар» → codes=["USD"]; «курсы евро и доллара» → codes=["EUR","USD"].',
       arguments: {
@@ -120,6 +104,26 @@ export function buildFunctions (config: Config): FunctionDefinition[] {
       cacheTtlMs: 24 * 60 * 60 * 1000
     }
   ]
+
+  // get_news публикуется только при настроенных лентах (аналогично web_search при движке)
+  if (config.file.feeds.length > 0) {
+    definitions.push({
+      name: 'get_news',
+      description: 'Свежие новости из RSS-лент. «что в новостях» → без аргументов; «новости РИА» → source="новости РИА".',
+      arguments: {
+        type: 'object',
+        properties: {
+          source: { type: 'string', description: `Источник: ${config.file.feeds.map(feed => `«${feed.name}»`).join(', ')}. Без аргумента — микс всех лент.` }
+        },
+        required: []
+      },
+      handler: (context, args) => getNews(
+        { fetcher: newsFetcher, feeds: context.config.file.feeds, limit: context.config.file.news.limit },
+        args
+      ),
+      cacheTtlMs: 10 * 60 * 1000
+    })
+  }
 
   const engine = resolveSearchEngine(config)
   if (engine !== undefined) {

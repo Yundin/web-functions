@@ -1,15 +1,10 @@
 # RSS news feeds for get_news. `name` is how the source is called by voice
-# («Маруся, новости РИА»); `aliases` — extra voice names. Add your own as new
-# lines — no code changes needed.
-feeds:
-  - name: новости
-    url: https://lenta.ru/rss/news          # Лента.ру, главная лента
-  - name: новости РИА
-    url: https://ria.ru/export/rss2/archive/index.xml
-    aliases: [риа]
-  - name: деловые новости
-    url: https://www.kommersant.ru/RSS/news.xml
-    aliases: [коммерсантъ, бизнес-новости]
+# («Маруся, новости РИА»); `aliases` — extra voice names.
+#
+# EMPTY BY DEFAULT (решение владельца 08.12.2026): без лент get_news не
+# публикуется в каталоге. Проверенные кандидаты — в config.example.yaml;
+# добавьте свои строки и пересоздайте контейнер (docker compose up -d web-functions).
+feeds: []
 
 news:
   # how many headlines to return per call (5–7 recommended, token budget)

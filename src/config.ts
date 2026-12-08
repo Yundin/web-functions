@@ -58,12 +58,13 @@ export function parseEnvironment (raw: Record<string, string | undefined>): Envi
 }
 
 const configFileType = z.object({
+  // пусто = get_news не публикуется в каталоге; источники добавляются владельцем
   feeds: z.array(z.object({
     name: z.string().trim().min(1),
     url: z.url(),
     // extra voice names («коммерсантъ» → «деловые новости»)
     aliases: z.array(z.string().trim().min(1)).default([])
-  })).min(1),
+  })).default([]),
   news: z.object({
     limit: z.number().int().min(1).max(10).default(5)
   }).default({ limit: 5 })
