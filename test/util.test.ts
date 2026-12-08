@@ -26,6 +26,53 @@ describe('trimSentences (wikipedia extract, R4)', () => {
   })
 })
 
+describe('openrouter engine: request shape (mocked HTTP)', () => {
+  it('sends authorization, tools with max_uses (NOT max_tool_calls), and returns clean text', async () => {
+    const { openRouterWebSearch } = await import('../src/search/openrouter.ts')
+    let captured: { url?: string; headers?: Record<string, string>; body?: string } = {}
+    const fetchMock = (async (input: unknown, init?: { headers?: Record<string, string>; body?: string }) => {
+      captured = { url: String(input), headers: init?.headers, body: init?.body }
+      return Response.json({ choices: [{ message: { content: 'Ответ одним абзацем. [ссылка](https://x.example) — убрана' } }] })
+    }) as typeof fetch
+    const original = globalThis.fetch
+    globalThis.fetch = fetchMock
+    try {
+      const answer = await openRouterWebSearch({
+        fetch: globalThis.fetch,
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'test-key',
+        model: 'test-model'
+      }, 'тест')
+      ok(captured.url === 'https://openrouter.ai/api/v1/chat/completions')
+      ok(captured.headers?.authorization === 'Bearer test-key') // fix regression: 401 без Bearer
+      const parsed = JSON.parse(captured.body ?? '{}')
+      ok(parsed.tools?.[0]?.parameters?.max_uses === 2)
+      ok(parsed.tools?.[0]?.parameters?.max_tool_calls === undefined) // ignored by the server anyway
+      ok(typeof parsed.model === 'string' && parsed.model.length > 0)
+      ok(!answer.includes('[')) // markdown stripped for TTS
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('empty content => human-readable fallback', async () => {
+    const { openRouterWebSearch } = await import('../src/search/openrouter.ts')
+    const original = globalThis.fetch
+    globalThis.fetch = (async () => Response.json({ choices: [{ message: { content: '' } }] })) as typeof fetch
+    try {
+      const answer = await openRouterWebSearch({
+        fetch: globalThis.fetch,
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'k',
+        model: 'm'
+      }, 'тест')
+      ok(answer.includes('Ничего не нашла'))
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+})
+
 describe('openrouter engine: URL joining', () => {
   it('appends /v1/chat/completions when base has no version', () => {
     ok(joinCompletionUrl('https://openrouter.ai/api') === 'https://openrouter.ai/api/v1/chat/completions')

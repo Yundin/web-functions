@@ -53,6 +53,9 @@ export async function openRouterWebSearch (deps: OpenRouterDeps, query: string):
   const data = await fetchJson<ChatResponse>(deps.fetch, joinCompletionUrl(deps.baseUrl), {
     timeoutMs: TIMEOUT_MS,
     method: 'POST',
+    headers: {
+      authorization: `Bearer ${deps.apiKey}`
+    },
     body: JSON.stringify({
       model: deps.model,
       stream: false,
